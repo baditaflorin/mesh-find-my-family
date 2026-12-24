@@ -24,7 +24,7 @@ describe("Feature (component)", () => {
 
   it("keeps a still phone's location current while sharing", () => {
     vi.useFakeTimers();
-    localStorage.setItem(`${config.storagePrefix}:name`, "ana");
+    localStorage.setItem(`${config.storagePrefix}:displayName`, "ana");
     localStorage.setItem(`${config.storagePrefix}:sharing`, "1");
     let fail: PositionErrorCallback = () => {};
     const clearWatch = vi.fn();
