@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import { createMockRoom } from "@baditaflorin/mesh-common/testing";
 import { Feature } from "../../src/Feature";
 import { config } from "../../src/config";
@@ -20,5 +20,39 @@ describe("Feature (component)", () => {
     // custom waiting state can override this test.
     const heading = screen.getAllByRole("heading", { level: 1 })[0];
     expect(heading).toBeInTheDocument();
+  });
+
+  it("keeps a still phone's location current while sharing", () => {
+    vi.useFakeTimers();
+    localStorage.setItem(`${config.storagePrefix}:displayName`, "ana");
+    localStorage.setItem(`${config.storagePrefix}:sharing`, "1");
+    let fail: PositionErrorCallback = () => {};
+    const clearWatch = vi.fn();
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        // One position, then silence, as from a phone lying on a table.
+        watchPosition: (ok: PositionCallback, error: PositionErrorCallback) => {
+          fail = error;
+          ok({ coords: { latitude: 44.4, longitude: 26.1, accuracy: 5 } } as GeolocationPosition);
+          return 1;
+        },
+        clearWatch,
+      },
+    });
+    const room = createMockRoom();
+    render(<Feature room={room} config={config} />);
+    const sentAt = () => (room.doc.getMap("fixes").get(room.peerId) as { ts: number }).ts;
+    const first = sentAt();
+    act(() => {
+      vi.advanceTimersByTime(40_000);
+    });
+    expect(sentAt() - first).toBeGreaterThanOrEqual(30_000);
+    act(() => {
+      fail({ code: 3, TIMEOUT: 3, message: "timed out" } as GeolocationPositionError);
+    });
+    expect(clearWatch).not.toHaveBeenCalled();
+    localStorage.clear();
+    vi.useRealTimers();
   });
 });

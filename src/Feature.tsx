@@ -78,23 +78,35 @@ function Body({ room, config }: { room: YRoom; config: MeshConfig }) {
       return;
     }
     setPermError(null);
+    let last: GeolocationPosition | null = null;
+    const publish = () => {
+      if (!last) return;
+      fixes.set(room.peerId, {
+        name: name.trim(),
+        lat: last.coords.latitude,
+        lon: last.coords.longitude,
+        accuracy: last.coords.accuracy,
+        ts: Date.now(),
+      });
+    };
     const id = navigator.geolocation.watchPosition(
       (pos) => {
-        fixes.set(room.peerId, {
-          name: name.trim(),
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          ts: Date.now(),
-        });
+        last = pos;
+        publish();
       },
       (err) => {
+        // A phone that does not move can time out waiting for a new position.
+        if (err.code === err.TIMEOUT && last) return;
         setPermError(err.message);
         setSharing(false);
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 },
     );
+    // No new position arrives while the phone is still, so re-send the last one.
+    // Without this it looks stale after 30 seconds.
+    const beat = window.setInterval(publish, 10_000);
     return () => {
+      window.clearInterval(beat);
       navigator.geolocation.clearWatch(id);
       fixes.delete(room.peerId);
     };
